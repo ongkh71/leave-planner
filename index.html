@@ -54,7 +54,7 @@ main{padding-top:20px;padding-bottom:36px}
 .rhead h2{font-size:clamp(24px,4vw,34px);line-height:1.1;margin:0}
 .rhead p{margin:6px 0 0;color:var(--mute)}
 .win{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--card)}
-.win.top1{border:2px solid var(--coral)}
+.win.top1{border:2px solid var(--coral)}.win.mine{border:2px solid var(--sea)}.win.mine .badge{background:var(--sea)}
 .badge{display:inline-block;font-size:13px;font-weight:700;color:#fff;background:var(--coral);border-radius:999px;padding:2px 10px;margin-bottom:6px}
 .wtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
 .wtop h3{margin:0;font-size:19px;line-height:1.25}
@@ -457,7 +457,7 @@ function sync(){
  $('hideAvoid').checked=S.hideAvoid;$('lieu').checked=S.lieu;$('afterWork').checked=S.afterWork;$('ignoreSG').checked=S.ignoreSG;
 }
 
-let pick=0,pickKey='',curWs=[],badge0='Best pick';
+let pick=0,pickKey='',curWs=[];
 function calHTML(w){
  const dm=new Map(w.days.map(d=>[d.t,d]));
  let out='<div class="cal"><b class="ct">'+fmtRange(w.s,w.e)+'</b><p class="small" style="margin:0 0 10px">'+pl(w.len,'day')+(S.ignoreSG?'':', '+pl(w.leave,'leave day'))+'</p>';
@@ -478,7 +478,7 @@ function setPick(i){
 function windowCard(w,i,p,withWhen){
  const lv=w.days.filter(d=>d.k==='l').map(d=>fmt(d.t));
  const hs=[...new Set(w.days.filter(d=>d.h).map(d=>d.h.name.replace(/ \(.*\)/,'')))];
- return '<article class="win'+(i===0?' top1':'')+(i===pick?' sel':'')+'" data-pick="'+i+'">'+(i===0?'<span class="badge">'+esc(badge0)+'</span>':'')+
+ return '<article class="win'+(w.badge?' top1':'')+(w.mine?' mine':'')+(i===pick?' sel':'')+'" data-pick="'+i+'">'+(w.badge?'<span class="badge">'+esc(w.badge)+'</span>':'')+
   '<div class="wtop"><div><h3><button class="pk" aria-pressed="'+(i===pick)+'">'+fmtRange(w.s,w.e)+'</button></h3><p>'+pl(w.len,'day')+' away'+(hs.length?', using '+esc(hs.join(' and ')):', weekends only')+'</p></div>'+
   '<span class="lv"><b>'+(S.ignoreSG?w.len:w.leave)+'</b><small>'+(S.ignoreSG?'days':'leave '+(w.leave===1?'day':'days'))+'</small></span></div>'+
   '<div class="calin">'+(i===pick?calHTML(w):'')+'</div>'+
@@ -495,10 +495,11 @@ function renderWhere(){
  let ws=windows(p,L,opts(4));
  const fm=S.focus&&S.focus.id===S.place?S.focus.m:-1;
  const fw=fm>=0?windows(p,L,opts(1,{month:fm,keepOff:true}))[0]:null;
- if(fw){ws=[fw,...windows(p,L,opts(6)).filter(w=>Math.abs(w.s-fw.s)>=10*MS&&Math.abs(w.e-fw.e)>=10*MS)].slice(0,5);badge0='Your '+MONL[fm]+' dates'}else badge0='Best pick';
+ if(fw){ws=[fw,...windows(p,L,opts(6)).filter(w=>Math.abs(w.s-fw.s)>=10*MS&&Math.abs(w.e-fw.e)>=10*MS)].slice(0,5);fw.badge='Your '+MONL[fm]+' dates';fw.mine=true;if(ws[1])ws[1].badge='Best pick'}else if(ws[0])ws[0].badge='Best pick';
+ const first=ws[0];ws.sort((a,b)=>a.s-b.s);const def=Math.max(0,ws.indexOf(first));
  const key=[S.place,L.n,S.hideAvoid,S.lieu,S.afterWork,S.ignoreSG,fm].join('|');
- if(key!==pickKey){pick=0;pickKey=key}
- if(pick>=ws.length)pick=0;
+ if(key!==pickKey){pick=def;pickKey=key}
+ if(pick>=ws.length)pick=def;
  curWs=ws;
  const cs=crowdsFor(p).filter(x=>x.w!=='SG').sort((a,b)=>a.s-b.s);
  const conf={h:'high',m:'moderate',l:'low'};
@@ -506,7 +507,7 @@ function renderWhere(){
  const notes=p.months?['Best season: '+MS2(p.months)+'. '+p.note]:DATA.notes[p.cc]||[];
  const cn=P.filter(x=>x.area);
  $('results').innerHTML=
- '<div class="rhead"><h2>'+esc(p.area?'China: '+p.name:p.name)+', '+L.n.toLowerCase()+'</h2><p>'+(p.area?'':esc(p.places)+'. ')+'Flight: '+esc(p.flight)+'.'+(S.days?'':' Trip length suggested for this place.')+(fw?' Your '+MONL[fm]+' dates come first, then the best dates in the rest of the year.':'')+'</p></div>'+
+ '<div class="rhead"><h2>'+esc(p.area?'China: '+p.name:p.name)+', '+L.n.toLowerCase()+'</h2><p>'+(p.area?'':esc(p.places)+'. ')+'Flight: '+esc(p.flight)+'.'+(S.days?'':' Trip length suggested for this place.')+(fw?' Your '+MONL[fm]+' dates are marked in blue, with the best dates in the rest of the year around them, in date order.':'')+'</p></div>'+
  (ws.length?'<div class="res"><div>'+ws.map((w,i)=>windowCard(w,i,p,true)).join('')+'</div><aside class="calside" aria-label="Calendar">'+calHTML(ws[pick])+'</aside></div>':'<div class="empty">No dates fit. Untick "Skip crowded dates" under Leave settings.</div>')+
  (p.id==='cn'?'<div class="panel"><p><b>Holidays are the same across China, but the best season is not.</b> Type a place, such as Chengdu or Harbin, to see dates in its best season. The usual best months:</p>'+cn.map(r=>'<div class="season"><b>'+esc(r.name)+'</b><span>'+MS2(r.months)+'</span></div>').join('')+'</div>':'')+
  (notes.length?'<div class="panel">'+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':'')+
