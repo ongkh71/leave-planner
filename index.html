@@ -417,7 +417,7 @@ function tags(w,p,brief){
 }
 
 /* ---------- state ---------- */
-let S={mode:'where',place:'',q:'',month:4,start:'',len:null,hideAvoid:false,lieu:false,afterWork:false,ignoreSG:false};
+let S={mode:'where',place:'',q:'',month:4,start:'',len:null,focus:null,hideAvoid:false,lieu:false,afterWork:false,ignoreSG:false};
 try{const s=JSON.parse(localStorage.getItem('lp2027c')||'null');if(s)S={...S,...s}}catch(e){}
 const save=()=>{try{localStorage.setItem('lp2027c',JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -457,7 +457,7 @@ function sync(){
  $('hideAvoid').checked=S.hideAvoid;$('lieu').checked=S.lieu;$('afterWork').checked=S.afterWork;$('ignoreSG').checked=S.ignoreSG;
 }
 
-let pick=0,pickKey='',curWs=[];
+let pick=0,pickKey='',curWs=[],badge0='Best pick';
 function calHTML(w){
  const dm=new Map(w.days.map(d=>[d.t,d]));
  let out='<div class="cal"><b class="ct">'+fmtRange(w.s,w.e)+'</b><p class="small" style="margin:0 0 10px">'+pl(w.len,'day')+(S.ignoreSG?'':', '+pl(w.leave,'leave day'))+'</p>';
@@ -478,7 +478,7 @@ function setPick(i){
 function windowCard(w,i,p,withWhen){
  const lv=w.days.filter(d=>d.k==='l').map(d=>fmt(d.t));
  const hs=[...new Set(w.days.filter(d=>d.h).map(d=>d.h.name.replace(/ \(.*\)/,'')))];
- return '<article class="win'+(i===0?' top1':'')+(i===pick?' sel':'')+'" data-pick="'+i+'">'+(i===0?'<span class="badge">Best pick</span>':'')+
+ return '<article class="win'+(i===0?' top1':'')+(i===pick?' sel':'')+'" data-pick="'+i+'">'+(i===0?'<span class="badge">'+esc(badge0)+'</span>':'')+
   '<div class="wtop"><div><h3><button class="pk" aria-pressed="'+(i===pick)+'">'+fmtRange(w.s,w.e)+'</button></h3><p>'+pl(w.len,'day')+' away'+(hs.length?', using '+esc(hs.join(' and ')):', weekends only')+'</p></div>'+
   '<span class="lv"><b>'+(S.ignoreSG?w.len:w.leave)+'</b><small>'+(S.ignoreSG?'days':'leave '+(w.leave===1?'day':'days'))+'</small></span></div>'+
   '<div class="calin">'+(i===pick?calHTML(w):'')+'</div>'+
@@ -492,8 +492,11 @@ function renderWhere(){
  const p=byId[S.place];
  if(!p){$('results').innerHTML='<div class="empty">Type or tap a place above to see its best dates.</div>';return}
  const L=curL();
- const ws=windows(p,L,opts(4));
- const key=[S.place,L.n,S.hideAvoid,S.lieu,S.afterWork,S.ignoreSG].join('|');
+ let ws=windows(p,L,opts(4));
+ const fm=S.focus&&S.focus.id===S.place?S.focus.m:-1;
+ const fw=fm>=0?windows(p,L,opts(1,{month:fm,keepOff:true}))[0]:null;
+ if(fw){ws=[fw,...windows(p,L,opts(6)).filter(w=>Math.abs(w.s-fw.s)>=10*MS&&Math.abs(w.e-fw.e)>=10*MS)].slice(0,5);badge0='Your '+MONL[fm]+' dates'}else badge0='Best pick';
+ const key=[S.place,L.n,S.hideAvoid,S.lieu,S.afterWork,S.ignoreSG,fm].join('|');
  if(key!==pickKey){pick=0;pickKey=key}
  if(pick>=ws.length)pick=0;
  curWs=ws;
@@ -503,7 +506,7 @@ function renderWhere(){
  const notes=p.months?['Best season: '+MS2(p.months)+'. '+p.note]:DATA.notes[p.cc]||[];
  const cn=P.filter(x=>x.area);
  $('results').innerHTML=
- '<div class="rhead"><h2>'+esc(p.area?'China: '+p.name:p.name)+', '+L.n.toLowerCase()+'</h2><p>'+(p.area?'':esc(p.places)+'. ')+'Flight: '+esc(p.flight)+'.'+(S.days?'':' Trip length suggested for this place.')+'</p></div>'+
+ '<div class="rhead"><h2>'+esc(p.area?'China: '+p.name:p.name)+', '+L.n.toLowerCase()+'</h2><p>'+(p.area?'':esc(p.places)+'. ')+'Flight: '+esc(p.flight)+'.'+(S.days?'':' Trip length suggested for this place.')+(fw?' Your '+MONL[fm]+' dates come first, then the best dates in the rest of the year.':'')+'</p></div>'+
  (ws.length?'<div class="res"><div>'+ws.map((w,i)=>windowCard(w,i,p,true)).join('')+'</div><aside class="calside" aria-label="Calendar">'+calHTML(ws[pick])+'</aside></div>':'<div class="empty">No dates fit. Untick "Skip crowded dates" under Leave settings.</div>')+
  (p.id==='cn'?'<div class="panel"><p><b>Holidays are the same across China, but the best season is not.</b> Type a place, such as Chengdu or Harbin, to see dates in its best season. The usual best months:</p>'+cn.map(r=>'<div class="season"><b>'+esc(r.name)+'</b><span>'+MS2(r.months)+'</span></div>').join('')+'</div>':'')+
  (notes.length?'<div class="panel">'+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':'')+
@@ -550,18 +553,18 @@ function renderDates(){
 function render(){sync();(S.mode==='where'?renderWhere:S.mode==='dates'?renderDates:renderWhen)();snap()}
 
 /* ---------- events ---------- */
-$('mWhere').onclick=()=>{S.mode='where';save();render()};
+$('mWhere').onclick=()=>{S.focus=null;S.mode='where';save();render()};
 $('mWhen').onclick=()=>{S.mode='when';save();render()};
 $('mDates').onclick=()=>{S.mode='dates';save();render()};
 $('start').addEventListener('change',e=>{S.start=e.target.value;save();render()});
-$('q').addEventListener('input',e=>{S.q=e.target.value;renderPlaces();const b=best();if(b&&S.place!==b.id){S.place=b.id;S.days=null;save();render();$('q').focus()}});
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const m=matches();if(m[0]){S.place=m[0].id;S.days=null;save();render()}}});
-$('places').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.more){S.q='China';$('q').value='China';renderPlaces();return}S.place=b.dataset.p;S.days=null;save();render()});
+$('q').addEventListener('input',e=>{S.q=e.target.value;renderPlaces();const b=best();if(b&&S.place!==b.id){S.focus=null;S.place=b.id;S.days=null;save();render();$('q').focus()}});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const m=matches();if(m[0]){S.focus=null;S.place=m[0].id;S.days=null;save();render()}}});
+$('places').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.more){S.q='China';$('q').value='China';renderPlaces();return}S.focus=null;S.place=b.dataset.p;S.days=null;save();render()});
 $('months').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.month=Number(b.dataset.m);save();render()}});
 $('days').addEventListener('input',e=>{const n=Math.round(+e.target.value);if(n>=2&&n<=30){S.days=n;save();render()}});
 $('days').addEventListener('blur',()=>{$('days').value=curDays()});
 $('results').addEventListener('click',e=>{
- const r=e.target.closest('[data-p]');if(r){S.mode='where';S.place=r.dataset.p;S.q='';save();render();scrollTo({top:0,behavior:'smooth'});return}
+ const r=e.target.closest('[data-p]');if(r){S.focus=S.mode==='when'?{id:r.dataset.p,m:S.month}:null;S.mode='where';S.place=r.dataset.p;S.q='';save();render();scrollTo({top:0,behavior:'smooth'});return}
  const w=e.target.closest('[data-when]');if(w){S.mode='when';S.month=Number(w.dataset.when);save();render();scrollTo({top:0,behavior:'smooth'});return}
  const k=e.target.closest('[data-pick]');if(k)setPick(Number(k.dataset.pick))
 });
